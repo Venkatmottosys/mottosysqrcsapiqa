@@ -28,6 +28,8 @@ namespace ContentStorageService.DBModels
         [Column("label_json")]
         public string? LabelJson { get; set; }
 
+        [Column("label_generation_request_id")]
+        public int? LabelGenerationRequestID { get; set; }
         // Navigation property
         [ForeignKey("LabelGenerationId")]
         public virtual LabelGenerationRegister? LabelGenerationRegister { get; set; }

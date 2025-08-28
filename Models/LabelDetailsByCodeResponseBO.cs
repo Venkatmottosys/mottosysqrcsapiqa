@@ -11,5 +11,7 @@ namespace ContentStorageService.Models
         public string CreatedBy { get; set; } = string.Empty;
         public DateTime CreatedOn { get; set; }
         public int LabelID { get; set; }
+
+        public string GenerationRequestCode {  get; set; }
     }
 }

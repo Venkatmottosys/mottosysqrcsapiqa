@@ -184,5 +184,40 @@ namespace ContentStorageService.Controllers
                 return BadRequest(ex);
             }
         }
+
+
+        [HttpPost("ManageAutoLabelGeneration")]
+        public async Task<ActionResult<ResponseBo>> ManageAutoLabelGeneration(LabelGenerateBO request)
+        {
+            try
+            {
+                var requestInfo = await _labelGenerationService.ManageAutoLabelGeneration(request);
+
+                return Ok(requestInfo);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ex);
+            }
+        }
+
+        [HttpPost("SearchLabelGenerationRequest")]
+        public async Task<ActionResult<SearchResults<SearchLabelGenerationRequestResult>>> SearchLabelGenerationRequest([FromBody] SearchLabelGenerationRequestFilter filter)
+        {
+            try
+            {
+                _logger.LogInformation("Searching label generation requests with filter: {@Filter}", filter);
+                
+                var result = await _labelGenerationService.SearchLabelGenerationRequest(filter);
+                
+                _logger.LogInformation("Search completed successfully. Found {TotalCount} records", result.TotalNumberOfRows);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error occurred while searching label generation requests");
+                return StatusCode(500, new { message = "Internal server error occurred" });
+            }
+        }
     }
 }

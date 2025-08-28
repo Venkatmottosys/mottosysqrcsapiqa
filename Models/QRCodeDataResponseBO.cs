@@ -22,6 +22,8 @@ namespace ContentStorageService.Models
         /// </summary>
         public string JsonData { get; set; }
 
+        public List<int>? ItemReferenceIDs { get; set; }
+
         /// <summary>
         /// When the QR code was created
         /// </summary>

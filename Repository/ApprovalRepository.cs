@@ -14,15 +14,17 @@ namespace ContentStorageService.Repository
         private readonly AppDBContext _context;
         private readonly ILogger<ApprovalRepository> _logger;
         private readonly string _token;
-        private readonly ILabelGenerationService _labelGenerationService;
+        private readonly IConfirmationService _labelGenerationService;
+        private readonly ILabelDetailsService _labelDetailsService;
 
         public ApprovalRepository(AppDBContext context, ILogger<ApprovalRepository> logger,
-            IHttpContextAccessor httpContextAccessor, ILabelGenerationService labelGenerationService)
+            IHttpContextAccessor httpContextAccessor, IConfirmationService labelGenerationService, ILabelDetailsService labelDetailsService)
         {
             _context = context;
             _logger = logger;
             _token = httpContextAccessor.HttpContext?.Request.Headers["Authorization"].ToString() ?? string.Empty;
             _labelGenerationService = labelGenerationService;
+            _labelDetailsService = labelDetailsService;
         }
 
         public async Task<ResponseBo> ConfirmRequestAsync(RequestApprovalBO bo)
@@ -44,8 +46,9 @@ namespace ContentStorageService.Repository
                 if(bo.Action == ActionCodeConstants.Approved)
                 {
                     if (bo.ModuleCode == ModuleCodesConstants.LABEL_GENERATION)
-                        await _labelGenerationService.ConfirmLabelGenerationModule(bo.BasicInfoId);
+                        await _labelGenerationService.ConfirmLabelGenerationModule(bo.BasicInfoId,bo.RequestId);
                 }
+                
 
                 UpdateRequestAsClosed(request, bo);
                 await RemoveToDoListEntriesAsync(bo.BasicInfoId);
@@ -68,12 +71,24 @@ namespace ContentStorageService.Repository
             }
         }
 
-        private void UpdateRequestAsClosed(RequestBasicInfo request, RequestApprovalBO bo)
+        private async void UpdateRequestAsClosed(RequestBasicInfo request, RequestApprovalBO bo)
         {
             _logger.LogInformation("Updating request {RequestId} as closed with status: {Status}", request.RequestId, bo.Status);
             request.IsRequestClosed = true;
             request.Status = bo.Status;
             request.UpdatedAt = DateTime.UtcNow;
+
+            var updateStatusBO = new UpdateRequestStatusBO()
+            {
+                RequestId = request.RequestId,
+                Status = bo.Status,
+                StatusCode = bo.StatusCode,
+            };
+
+            if (bo.ModuleCode == ModuleCodesConstants.LABEL_DESIGN)
+                await _labelDetailsService.UpdateRequestStatus(updateStatusBO);
+            else if (bo.ModuleCode != ModuleCodesConstants.LABEL_GENERATION)
+                await _labelGenerationService.UpdateLabelGenerationRequestStatus(updateStatusBO);
         }
 
         private async Task RemoveToDoListEntriesAsync(int basicInfoId)

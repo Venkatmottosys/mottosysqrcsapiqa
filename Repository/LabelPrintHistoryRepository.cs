@@ -12,11 +12,13 @@ namespace ContentStorageService.Repository
     {
         private readonly AppDBContext _context;
         readonly TransResults trans;
+        private readonly ILabelInventoryService _labelInventoryService;
 
-        public LabelPrintHistoryRepository(AppDBContext context, IHttpContextAccessor httpContextAccessor)
+        public LabelPrintHistoryRepository(AppDBContext context, IHttpContextAccessor httpContextAccessor, ILabelInventoryService labelInventoryService)
         {
             _context = context;
             trans = JWTTokenUtility.GetUserDetails(httpContextAccessor);
+            _labelInventoryService = labelInventoryService;
         }
         
         /// <summary>
@@ -44,10 +46,11 @@ namespace ContentStorageService.Repository
                             //      (request.ModuleId == 0 || labelDetails.ModuleID == request.ModuleId) &&
                             //      (!request.DateFrom.HasValue || activity.ActivityOn >= request.DateFrom) &&
                             //      (!request.DateTo.HasValue || activity.ActivityOn <= request.DateTo)
-                           where activity.ActivityType == "Print" && labelDetails.LabelCode == request.LabelCode &&
+                           where activity.ActivityType == ActivityTypeConstants.Scan && labelDetails.LabelCode == request.LabelCode &&
                                  (!request.DateFrom.HasValue || activity.ActivityOn >= request.DateFrom) &&
-                                 (!request.DateTo.HasValue || activity.ActivityOn <= request.DateTo)
-                           orderby activity.ActivityOn descending
+                                 (!request.DateTo.HasValue || activity.ActivityOn <= request.DateTo) &&
+                                 (request.LabelGenerationRequestID == null || request.LabelGenerationRequestID == 0 || genDetails.LabelGenerationRequestID == request.LabelGenerationRequestID)
+                            orderby activity.ActivityOn descending
                            select new LabelPrintHistoryBO
                            {
                                LabelNameCode = labelDetails.Title,
@@ -89,13 +92,13 @@ namespace ContentStorageService.Repository
             try
             {
                 var query = from genDetails in _context.LabelGenerationDetails
-                            join genRegister in _context.LabelGenerationRegisters
-                                on genDetails.LabelGenerationId equals genRegister.LabelGenerationId
-                            join labelDetails in _context.LabelDetails
-                                on genRegister.LabelId equals labelDetails.Id
+                            join genRegister in _context.LabelGenerationRegisters on genDetails.LabelGenerationId equals genRegister.LabelGenerationId
+                            join labelDetails in _context.LabelDetails on genRegister.LabelId equals labelDetails.Id
+                            join labelReq in _context.LabelGenerationRequests on genDetails.LabelGenerationRequestID equals labelReq.GenerationRequestId
                             where labelDetails.LabelCode == request.LabelCode &&
                                   (!request.DateFrom.HasValue || genRegister.GeneratedOn >= request.DateFrom) &&
-                                  (!request.DateTo.HasValue || genRegister.GeneratedOn <= request.DateTo)
+                                  (!request.DateTo.HasValue || genRegister.GeneratedOn <= request.DateTo) &&
+                                  (request.LabelGenerationRequestID == null || request.LabelGenerationRequestID == 0 || genDetails.LabelGenerationRequestID == request.LabelGenerationRequestID)
                             orderby genRegister.GeneratedOn descending
                             select new LabelGenerationHistoryBO
                             {
@@ -151,9 +154,10 @@ namespace ContentStorageService.Repository
                             //      (request.ModuleId == 0 || labelDetails.ModuleID == request.ModuleId) &&
                             //      (!request.DateFrom.HasValue || activity.ActivityOn >= request.DateFrom) &&
                             //      (!request.DateTo.HasValue || activity.ActivityOn <= request.DateTo)
-                            where activity.ActivityType == "Scan" && labelDetails.LabelCode == request.LabelCode &&
+                            where activity.ActivityType == ActivityTypeConstants.Scan && labelDetails.LabelCode == request.LabelCode &&
                                   (!request.DateFrom.HasValue || activity.ActivityOn >= request.DateFrom) &&
-                                  (!request.DateTo.HasValue || activity.ActivityOn <= request.DateTo)
+                                  (!request.DateTo.HasValue || activity.ActivityOn <= request.DateTo) &&
+                                  (request.LabelGenerationRequestID == null || request.LabelGenerationRequestID == 0 || genDetails.LabelGenerationRequestID == request.LabelGenerationRequestID)
                             orderby activity.ActivityOn descending
                             select new LabelScanHistoryBO
                             {
@@ -201,6 +205,16 @@ namespace ContentStorageService.Repository
                     response.ResultFlag = "Generation Details not found";
                 }
 
+                var labelInfo = await (from a in _context.LabelGenerationRegisters
+                                       join b in _context.LabelDetails on a.LabelId equals b.Id
+                                       join c in _context.CategoryItems on b.Size equals c.CatItemID
+                                       where a.LabelGenerationId == generationDetail.LabelGenerationId
+                                       select new
+                                       {
+                                           labelID = b.Id,
+                                           labeSize = c.CatItem
+                                       }).FirstOrDefaultAsync();
+
                 // Get the last sequence number for this generation detail
                 int nextSequenceNumber = 1; // Default to 1 if this is the first print
 
@@ -218,7 +232,7 @@ namespace ContentStorageService.Repository
                 var printActivity = new LabelActivityHistory
                 {
                     GenerationDetailId = generationDetailId,
-                    ActivityType = ActivityTypeConstants.Print,
+                    ActivityType = actvityType,
                     ActivityByLogin = trans.UserName,
                     ActivitySequenceNumber = nextSequenceNumber,
                     ActivityOn = DateTime.UtcNow ,
@@ -227,7 +241,18 @@ namespace ContentStorageService.Repository
 
                 _context.LabelActivityHistories.Add(printActivity);
                 await _context.SaveChangesAsync();
-                
+
+                var labelRecon = new PrintLabelInventoryRequestBO()
+                {
+                    LabelId = labelInfo.labelID,
+                    LabelSize = labelInfo.labeSize,
+                    LabelsToPrint = 1,
+                    Remarks = "Print from Label generation history"
+                };
+
+                await _labelInventoryService.PrintLabelInventory(labelRecon);
+
+
             }
             catch (Exception ex)
             {

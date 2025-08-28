@@ -8,7 +8,7 @@ namespace ContentStorageService.Repository
     {
         private const double FixedColWidth = 1.0;
 
-        public List<string> GenerateLabelsHtml(LabelGenerationResponseBO labelData)
+        public List<string> GenerateLabelsHtml(LabelGenerationResponseBO labelData, string code)
         {
             var labelHtmlList = new List<string>();
 

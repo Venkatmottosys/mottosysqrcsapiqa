@@ -27,7 +27,13 @@ namespace ContentStorageService.Models
         public int? specimenFileID{ get; set; }
 
         public string? specimenFileRemarks {  get; set; }
-        
+
+        public DateTime EffectiveDate { get; set; }
+
+        public string FormatNumber { get; set; }
+
+        public string VersionNumber { get; set; }
+
         //[StringLength(100)]
         //public string? UnitID { get; set; }
     }

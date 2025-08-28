@@ -26,7 +26,7 @@ namespace ContentStorageService.Models
         public string LabelType { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
         public string LabelCode { get; set; } = string.Empty;
-        public int Size { get; set; } 
+        public int Size { get; set; }
         public string? Remarks { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
@@ -39,6 +39,14 @@ namespace ContentStorageService.Models
         public string? SpecimenFilePath { get; set; }
         public int? SpecimenFileID { get; set; }
         public string? SpecimenFileRemarks { get; set; }
+
+        public string Status { get; set; }
+
+        public string StatusCode { get; set; }
+
+        public DateTime EffectiveDate { get; set; }
+
+
     }
 
     //public class SearchResults<T>

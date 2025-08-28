@@ -51,6 +51,8 @@ builder.Services.AddCors(options =>
     });
 });
 
+Startup.ConfigureTokenServices(builder.Services);
+
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {

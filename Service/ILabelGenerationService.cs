@@ -42,6 +42,10 @@ namespace ContentStorageService.Service
         /// <returns>A response containing the result status</returns>
         Task<ResponseBo> ManageLabelGenerationRequestItems(LabelGenerationRequestItemBO input);
 
-        public Task<ResponseBo> ConfirmLabelGenerationModule(int basicInfoId);
+        
+
+        public Task<ResponseBo> ManageAutoLabelGeneration(LabelGenerateBO request);
+
+        Task<SearchResults<SearchLabelGenerationRequestResult>> SearchLabelGenerationRequest(SearchLabelGenerationRequestFilter filter);
     }
 }

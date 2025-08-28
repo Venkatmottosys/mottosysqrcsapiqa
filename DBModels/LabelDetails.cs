@@ -68,6 +68,18 @@ namespace ContentStorageService.DBModels
         [Column("status")]
         public string? Status { get; set; }
 
+        [Column("status_code")]
+        public string StatusCode {  get; set; }
+
+        [Column("version_number")]
+        public string VersionNumber {  get; set; }
+
+        [Column("format_number")]
+        public string FormatNumber {  get; set; }
+
+        [Column("effective_date")]
+        public DateTime EffectiveDate {  get; set; }
+
         // Foreign Keys
         [ForeignKey("LabelTypeEntity")]
         [Column("label_type_id")]

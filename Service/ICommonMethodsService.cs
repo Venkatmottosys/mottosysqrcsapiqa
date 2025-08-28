@@ -22,5 +22,6 @@ namespace ContentStorageService.Service
         public Task<List<TodoListFormCountDto>> GetTodoListFormsCountAsync();
 
         public Task<RequestBasicInfoStatusDto> GetRequestBasicInfoAsync(int basicinfoId);
+    Task<string> GetSysConfigurationValue(string code);
     }
 }

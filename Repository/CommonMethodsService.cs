@@ -22,6 +22,38 @@ namespace ContentStorageService.Repository
             token = httpContextAccessor.HttpContext?.Request.Headers["Authorization"].ToString();
         }
 
+            public async Task<string> GetSysConfigurationValue(string code)
+            {
+                string keyValue = string.Empty;
+                try
+                {
+                    // Read JSON file from SystemMasters/TablesByModuleCode.json
+                    string jsonPath = Path.Combine(Directory.GetCurrentDirectory(), "SystemMasters", "TablesByModuleCode.json");
+                    if (File.Exists(jsonPath))
+                    {
+                        var json = await File.ReadAllTextAsync(jsonPath);
+                        var items = System.Text.Json.JsonSerializer.Deserialize<List<TableByModuleCodeItem>>(json);
+                        var config = items?.FirstOrDefault(x => x.Code == code && x.IsActive == "1");
+                        if (config != null)
+                        {
+                            keyValue = config.Title;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error reading system configuration value for code: {Code}", code);
+                }
+                return keyValue;
+            }
+
+            public class TableByModuleCodeItem
+            {
+                public string Title { get; set; }
+                public string Code { get; set; }
+                public string IsActive { get; set; }
+            }
+
         public async Task<Status?> GetStatusByStatusCodeAsync(string statusCode)
         {
             try

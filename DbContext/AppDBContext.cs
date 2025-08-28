@@ -38,6 +38,8 @@ namespace ContentStorageService.DbContext
         public DbSet<DataSourceModules> DataSourceModules { get; set; }
         public DbSet<TableDataSources> TableDataSources { get; set; }
         public DbSet<LabelGenerationRegister> LabelGenerationRegisters { get; set; }
+        public DbSet<ModuleChangeStatus> ModuleChangeStatuses { get; set; }
+        public DbSet<ChangeStatusHistory> ChangeStatusHistories { get; set; }
         public DbSet<LabelGenerationDetails> LabelGenerationDetails { get; set; }
         public DbSet<RequestNumberFormat> RequestNumberFormats { get; set; }
         public DbSet<LabelActivityHistory> LabelActivityHistories { get; set; }
@@ -45,15 +47,51 @@ namespace ContentStorageService.DbContext
         public DbSet<LabelGenerationRequestItem> LabelGenerationRequestItems { get; set; }
         public DbSet<QRCodeMapping> QRCodeMappings { get; set; }
         public DbSet<LabelGenerationQrCodeMapping> LabelGenerationQrCodeMapping { get; set; }
+        public DbSet<LabelInventory> LabelInventories { get; set; }
+        public DbSet<LabelPrintReconciliationRegister> LabelPrintReconciliationRegisters { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
 
+            // UTC DateTime converter for all DateTime properties
+            var utcConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime, DateTime>(
+                v => v.Kind == DateTimeKind.Utc ? v : DateTime.SpecifyKind(v, DateTimeKind.Utc),
+                v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+            var nullableUtcConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime?, DateTime?>(
+                v => v.HasValue ? (v.Value.Kind == DateTimeKind.Utc ? v.Value : DateTime.SpecifyKind(v.Value, DateTimeKind.Utc)) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+
+            // Apply UTC converter to all DateTime properties
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                foreach (var property in entityType.GetProperties())
+                {
+                    if (property.ClrType == typeof(DateTime))
+                    {
+                        property.SetValueConverter(utcConverter);
+                    }
+                    else if (property.ClrType == typeof(DateTime?))
+                    {
+                        property.SetValueConverter(nullableUtcConverter);
+                    }
+                }
+            }
+
             // Configure table names
             modelBuilder.Entity<LabelType>().ToTable("label_types", "label");
             modelBuilder.Entity<LabelTitle>().ToTable("label_titles");
             modelBuilder.Entity<Application>().ToTable("applications");
+            var intListConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<List<int>, string>(
+            v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+            v => System.Text.Json.JsonSerializer.Deserialize<List<int>>(v, (System.Text.Json.JsonSerializerOptions?)null)!
+            );
+
+            modelBuilder.Entity<QRCodeMapping>()
+                .Property(e => e.ItemReferenceIDs)
+                .HasConversion(intListConverter)
+                .HasColumnType("jsonb");
             modelBuilder.Entity<Module>().ToTable("modules");
             modelBuilder.Entity<Component>().ToTable("components");
             modelBuilder.Entity<LabelGenerationEvent>().ToTable("label_generation_events");
@@ -74,7 +112,14 @@ namespace ContentStorageService.DbContext
             modelBuilder.Entity<LabelGenerationRequestItem>().ToTable("label_generation_request_items", "label");
             modelBuilder.Entity<QRCodeMapping>().ToTable("qr_code_mappings", "label");
             modelBuilder.Entity<LabelGenerationQrCodeMapping>().ToTable("label_generation_qr_code_mapping", "label");
+            modelBuilder.Entity<LabelInventory>().ToTable("label_inventory", "label");
+            modelBuilder.Entity<LabelPrintReconciliationRegister>().ToTable("label_print_reconciliation_register", "label");
 
+            // Configure relationships
+            modelBuilder.Entity<LabelPrintReconciliationRegister>()
+                .HasOne(x => x.LabelInventory)
+                .WithMany()
+                .HasForeignKey(x => x.LabelInventoryId);
 
             modelBuilder.Entity<DataSourceApplications>()
             .HasAlternateKey(a => a.AppCode); // Make AppCode a principal key (not just PK)

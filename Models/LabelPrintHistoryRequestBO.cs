@@ -10,5 +10,7 @@ namespace ContentStorageService.Models
         public int PageSize { get; set; } = 10;
 
         public string LabelCode {  get; set; }
+
+        public int? LabelGenerationRequestID { get; set; }
     }
 }

@@ -5,6 +5,7 @@ using ContentStorageService.DbContext;
 using ContentStorageService.DBModels;
 using ContentStorageService.Models;
 using ContentStorageService.Service;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +28,7 @@ namespace ContentStorageService.Repository
         private readonly IRequestBaseService _requestBaseService;
         private readonly ILogger<LabelGenerationRepository> _logger;
         private readonly ICommonMethodsService _commonMethodsService;
+        private readonly IApprovalService _approverService;
         string token;
         TransResults tr;
         private readonly IDataSourceService _datasourceService;
@@ -37,7 +39,7 @@ namespace ContentStorageService.Repository
             IHttpContextAccessor httpContextAccessor,
             IRequestBaseService requestBaseService,
             ILogger<LabelGenerationRepository> logger,ICommonMethodsService commonMethodsService,
-            IDataSourceService dataSourceService)
+            IDataSourceService dataSourceService, IApprovalService approvalService)
         {
             _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
             _pdfGeneratorService = pdfGeneratorService ?? throw new ArgumentNullException(nameof(pdfGeneratorService));
@@ -47,6 +49,7 @@ namespace ContentStorageService.Repository
             tr = JWTTokenUtility.GetUserDetails(httpContextAccessor);
             _commonMethodsService = commonMethodsService;
             _datasourceService = dataSourceService;
+            _approverService = approvalService;
         }
         
         /// <summary>
@@ -149,7 +152,7 @@ namespace ContentStorageService.Repository
                 // Step 1: Create a RequestGenerationDTO to generate a request code
                 var requestBaseBo = new RequestGenerationDTO
                 {
-                    IsToDoList = true,
+                    IsToDoList = (bool)input.IsToDoList,
                     ModuleCode = input.ModuleCode,
                     FormID = input.FormID,
                 };
@@ -480,51 +483,140 @@ namespace ContentStorageService.Repository
             }
         }
 
-        public async Task<ResponseBo> ConfirmLabelGenerationModule(int basicInfoId)
+        public async Task<ResponseBo> ManageAutoLabelGeneration(LabelGenerateBO request)
         {
             ResponseBo response = new ResponseBo();
 
             try
             {
-                var labelInfo = await _dbContext.LabelGenerationRequests.Where(x => x.BasicInfoId == basicInfoId).FirstOrDefaultAsync();
 
-                if(labelInfo == null)
+                var labelID = await _dbContext.LabelDetails.Where(x => x.LabelCode == request.LabelCode).Select(x => x.Id).FirstOrDefaultAsync();
+
+                var labelGenerationRequestBO = new LabelGenerationRequestBO()
                 {
-                    return new ResponseBo()
-                    {
-                        ResultFlag = "Request not found"
-                    };
-                }
-
-                var labelItems = await _dbContext.LabelGenerationRequestItems.Where(x=>x.GenerationRequestId == labelInfo.GenerationRequestId).Select(x=>x.RequestedLineItemId).ToListAsync();
-
-                if(labelItems == null || labelItems.Count == 0)
-                {
-                    return new ResponseBo()
-                    {
-                        ResultFlag = "Request items not found"
-                    };
-                }
-
-                LabelGenerateBO labelGenerateBO = new LabelGenerateBO()
-                {
-                    AppCode = labelInfo.AppCode,
-                    LabelCode = labelInfo.LabelCode,
-                    ModuleCode = labelInfo.ModuleCode,
-                    RequestCode = labelInfo.TargetRequestCode,
-                    RequestID = labelInfo.RequestReferenceId,
-                    ItemReferenceIDs = labelItems
-
+                    AppCode = request.AppCode,
+                    IsToDoList = false,
+                    LabelCode = request.LabelCode,
+                    ModuleCode = ModuleCodesConstants.LABEL_GENERATION,
+                    TargetModuleCode = request.ModuleCode,
+                    ModuleRequestCode = request.RequestCode,
+                    PlantID = tr.UnitID,
+                    FormID = 8,
+                    LabelId = labelID,
+                    RequestReferenceID = request.RequestID
                 };
 
-                response = await _datasourceService.GenerateLabel(labelGenerateBO);
+              var result =  await ManageLabelGenerationRequest(labelGenerationRequestBO);
+
+                if(result.ID != null)
+                {
+                    var requestItems = new LabelGenerationRequestItemBO()
+                    {
+                        GenerationRequestId = (int)result.ID,
+                        RequestedLineItemIds = request.ItemReferenceIDs
+                    };
+
+                    await ManageLabelGenerationRequestItems(requestItems);
+
+                    var confirmApproval = new RequestApprovalBO()
+                    {
+                        Action = ActionCodeConstants.Approved,
+                        BasicInfoId = (int)result.BasicInfoID,
+                        ModuleCode = ModuleCodesConstants.LABEL_GENERATION,
+                        RequestId = (int)result.ID,
+                        Status = StatusNamesConstants.Active,
+                        StatusCode = StatusCodeConstants.Active
+                    };
+
+                    await _approverService.ConfirmRequestAsync(confirmApproval);
+                }
             }
-            catch (Exception ex)
+            catch(Exception ex)
             {
-                response.ResultFlag = ex.Message;
+
             }
 
             return response;
+        }
+
+        public async Task<SearchResults<SearchLabelGenerationRequestResult>> SearchLabelGenerationRequest(SearchLabelGenerationRequestFilter filter)
+        {
+            var searchResults = new SearchResults<SearchLabelGenerationRequestResult>();
+
+            try
+            {
+                _logger.LogInformation("Starting SearchLabelGenerationRequest with filter: {@Filter}", filter);
+
+                // Start with base query from LabelGenerationRequest table with joins
+                var query = from lgr in _dbContext.LabelGenerationRequests
+                           join ld in _dbContext.LabelDetails 
+                           on lgr.LabelId equals ld.Id into labelGroup
+                           from label in labelGroup.DefaultIfEmpty()
+                           select new { lgr, label };
+
+                // Apply AppCode filter
+                if (!string.IsNullOrEmpty(filter.AppCode))
+                {
+                    query = query.Where(x => x.lgr.AppCode != null && x.lgr.AppCode.Contains(filter.AppCode));
+                }
+
+                // Apply ModuleCode filter
+                if (!string.IsNullOrEmpty(filter.ModuleCode))
+                {
+                    query = query.Where(x => x.lgr.ModuleCode != null && x.lgr.ModuleCode.Contains(filter.ModuleCode));
+                }
+
+                // Apply advance search across multiple fields
+                if (!string.IsNullOrEmpty(filter.AdvanceSearch))
+                {
+                    query = query.Where(x => 
+                        (x.lgr.RequestCode != null && x.lgr.RequestCode.Contains(filter.AdvanceSearch)) ||
+                        (x.lgr.RequestReferenceId != null && x.lgr.RequestReferenceId.Contains(filter.AdvanceSearch)) ||
+                        (x.lgr.AppCode != null && x.lgr.AppCode.Contains(filter.AdvanceSearch)) ||
+                        (x.lgr.ModuleCode != null && x.lgr.ModuleCode.Contains(filter.AdvanceSearch)) ||
+                        (x.lgr.LabelCode != null && x.lgr.LabelCode.Contains(filter.AdvanceSearch)) ||
+                        (x.label.Title != null && x.label.Title.Contains(filter.AdvanceSearch)) ||
+                        (x.lgr.CreatedBy != null && x.lgr.CreatedBy.Contains(filter.AdvanceSearch)));
+                }
+
+                // Get total count before pagination
+                var totalCount = await query.CountAsync();
+
+                // Apply ordering and pagination
+                var searchResult = await query
+                    .OrderByDescending(x => x.lgr.CreatedOn)
+                    .Skip(filter.PageIndex * filter.PageSize)
+                    .Take(filter.PageSize)
+                    .Select(x => new SearchLabelGenerationRequestResult
+                    {
+                        ID = x.lgr.GenerationRequestId,
+                        RequestCode = x.lgr.RequestCode ?? "",
+                        GenerationRefNo = x.lgr.TargetRequestCode ?? "",
+                        ApplicationFunction = $"{x.lgr.AppCode}/{x.lgr.ModuleCode}",
+                        LabelNameCode = x.label != null ? $"{x.label.Title}/{x.lgr.LabelCode}" : x.lgr.LabelCode ?? "",
+                        GeneratedBy = x.lgr.CreatedBy ?? "System",
+                        GeneratedOn = x.lgr.CreatedOn,
+                        Status = x.lgr.Status ?? "Unknown",
+                        LabelCode = x.lgr.LabelCode
+                    })
+                    .ToListAsync();
+
+                searchResults.SearchList = searchResult;
+                searchResults.TotalNumberOfRows = totalCount;
+                searchResults.PageIndex = filter.PageIndex;
+                searchResults.PageSize = filter.PageSize;
+
+                _logger.LogInformation("Search completed. Found {TotalCount} records, returning {ReturnedCount} records",
+                    totalCount, searchResult.Count);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error occurred while searching label generation requests with filter: {@Filter}", filter);
+                searchResults.SearchList = new List<SearchLabelGenerationRequestResult>();
+                searchResults.TotalNumberOfRows = 0;
+            }
+
+            return searchResults;
         }
     }
 }

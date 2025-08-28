@@ -27,7 +27,15 @@ namespace ContentStorageService.Models
         public string ModuleRequestCode { get; set; }
 
         public List<int>? RequestedItems { get; set; }
+
+        public bool? IsToDoList { get; set; } = true;
         
+    }
+
+    public class AutoLabelGenerationRequestBO 
+    {
+        public LabelGenerationRequestBO labelGenerationRequestBO { get; set; }
+        public List<int>? RequestedItems { get; set; }
     }
 
     

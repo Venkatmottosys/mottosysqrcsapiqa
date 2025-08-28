@@ -4,6 +4,7 @@ using ContentStorageService.DbContext;
 using ContentStorageService.DBModels;
 using ContentStorageService.Models;
 using ContentStorageService.Service;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -220,16 +221,6 @@ namespace ContentStorageService.Repository
                 // Convert QR code to base64 for direct embedding in HTML/CSS
                 string base64QrCode = Convert.ToBase64String(qrCodeBytes);
 
-                // Store QR code data in database for later retrieval
-                var qrCodeMapping = new QRCodeMapping
-                {
-                    Code = alphanumericCode,
-                    JsonData = qrContent,
-                };
-
-                _dbContext.QRCodeMappings.Add(qrCodeMapping);
-                await _dbContext.SaveChangesAsync();
-
                 // Return both file path, alphanumeric code, and base64 data
                 return new QRCodeResponseBO
                 {
@@ -295,11 +286,12 @@ namespace ContentStorageService.Repository
                 {
                     Code = alphanumericCode,
                     JsonData = jsonData,
+                    ItemReferenceIDs = input.ItemReferenceIDs
                 };
 
-                // Save to database
                 _dbContext.QRCodeMappings.Add(qrCodeMapping);
-                _dbContext.SaveChanges();
+                await _dbContext.SaveChangesAsync();
+
 
                 _logger.LogInformation("Successfully stored QR code mapping for code: {Code}", alphanumericCode);
 
@@ -363,6 +355,8 @@ namespace ContentStorageService.Repository
                     ResultFlag = ReturnCodeConstants.Success,
                     Code = mapping.Code,
                     JsonData = mapping.JsonData,
+                    ItemReferenceIDs = mapping.ItemReferenceIDs,
+
                 };
             }
             catch (Exception ex)

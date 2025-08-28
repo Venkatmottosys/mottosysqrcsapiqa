@@ -329,7 +329,7 @@ namespace ContentStorageService.Repository
             // Previous implementation code...
         }*/
 
-        private async Task<ResponseBo> SaveLabelGenerationDetails(int labelGenerationId, string appCode, string moduleCode, List<int> dmsIds, List<List<LabelMetaDataResponseBO>> labelInstances, List<int> itemReferenceIds)
+        private async Task<ResponseBo> SaveLabelGenerationDetails(int labelGenerationId, string appCode, string moduleCode, List<int> dmsIds, List<List<LabelMetaDataResponseBO>> labelInstances, List<int> itemReferenceIds, int labelGenerationRequestID)
         {
             try
             {
@@ -351,7 +351,8 @@ namespace ContentStorageService.Repository
                         LabelReferenceItemId = itemReferenceIds[i], // Associate with specific item
                         LabelJson = System.Text.Json.JsonSerializer.Serialize(labelInstances[i]), // Store individual label instance JSON
                         //GeneratedOn = DateTime.UtcNow,
-                        //GeneratedBy = tr?.UserLogin ?? "System"
+                        //GeneratedBy = tr?.UserLogin ?? "System",
+                        LabelGenerationRequestID = labelGenerationRequestID
                     };
 
                     generationDetails.Add(detail);
@@ -387,6 +388,7 @@ namespace ContentStorageService.Repository
         public async Task<ResponseBo> GenerateLabel(LabelGenerateBO input)
         {
             ResponseBo result = new ResponseBo();
+            string uniqueCode = string.Empty;
 
             var response = new LabelGenerationResponseBO
             {
@@ -665,7 +667,7 @@ namespace ContentStorageService.Repository
                         // ssConvert dictionary to JSON string for QR code content
                         var qrContent = System.Text.Json.JsonSerializer.Serialize(qrCodeContent);
 
-                        string uniqueCode = await GenerateUniqueCode(input.AppCode, input.ModuleCode,input.LabelCode,input.RequestID,itemRefId.ToString());
+                        uniqueCode = await GenerateUniqueCode(input.AppCode, input.ModuleCode,input.LabelCode,input.RequestID,itemRefId.ToString());
 
                         // Generate QR code as base64 image using the field's dimensions
                         var qrCodeBase64 = await _qrCodeGeneratorService.GenerateQRCodeAsBase64(
@@ -697,7 +699,7 @@ namespace ContentStorageService.Repository
                     LabelSize = labelSize
                 };
 
-                var htmlContent = _labelGeneratorService.GenerateLabelsHtml(labelResponse).FirstOrDefault();
+                var htmlContent = _labelGeneratorService.GenerateLabelsHtml(labelResponse, uniqueCode).FirstOrDefault();
                 if (!string.IsNullOrEmpty(htmlContent))
                 {
                     allHtmlContents.Add(htmlContent);
@@ -725,7 +727,9 @@ namespace ContentStorageService.Repository
                         input.ModuleCode,
                         uploadResults.DMSIds,
                         response.Labels,
-                        itemReferenceMapping // Pass the item reference IDs in the same order as labels
+                        itemReferenceMapping,// Pass the item reference IDs in the same order as labels
+                        (int)input.LebelGenerationRequestID
+
                     );
                 }
 

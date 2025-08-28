@@ -91,6 +91,8 @@ namespace ContentStorageService.Controllers
         {
             try
             {
+
+        
                 _logger.LogInformation("Search label details request received with filter: {@Filter}", filter);
 
                 var searchResults = await _labelDetailsService.SearchLabelDetailsAsync(filter);
@@ -159,7 +161,7 @@ namespace ContentStorageService.Controllers
         }
 
         [HttpGet("GetLabelDetailsByLabelCode")]
-        public async Task<ActionResult<LabelDetailsByCodeResponseBO>> GetLabelDetailsByLabelCode([FromQuery] string labelCode)
+        public async Task<ActionResult<LabelDetailsByCodeResponseBO>> GetLabelDetailsByLabelCode([FromQuery] string labelCode, int? generationRequestID)
         {
             try
             {
@@ -170,7 +172,7 @@ namespace ContentStorageService.Controllers
                     return BadRequest(new { message = "Label code is required" });
                 }
 
-                var response = await _labelDetailsService.GetLabelDetailsByLabelCode(labelCode);
+                var response = await _labelDetailsService.GetLabelDetailsByLabelCode(labelCode, generationRequestID);
 
                 if (response == null)
                 {
@@ -208,6 +210,32 @@ namespace ContentStorageService.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving label metadata for LabelCode: {LabelCode}", labelCode);
+                return StatusCode(500, new { message = "Internal server error occurred" });
+            }
+        }
+
+        [HttpPost("ManageEffectiveDate")]
+        public async Task<ActionResult<ResponseBo>> ManageEffectiveDate([FromBody] ManageEffectiveDateBO input)
+        {
+            var result = await _labelDetailsService.ManageEffectiveDate(input);
+            return Ok(result);
+        }
+
+        [HttpGet("GetLabelBasicDetailsByLabelID")]
+        public async Task<ActionResult<LabelBasicDetailsResponseBO>> GetLabelBasicDetailsByLabelID(int labelId)
+        {
+            try
+            {
+                _logger.LogInformation("Getting label basic details for LabelID: {LabelId}", labelId);
+                
+                var result = await _labelDetailsService.GetLabelBasicDetailsByLabelID(labelId);
+                
+                _logger.LogInformation("Successfully retrieved label basic details for LabelID: {LabelId}", labelId);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error occurred while retrieving label basic details for LabelID: {LabelId}", labelId);
                 return StatusCode(500, new { message = "Internal server error occurred" });
             }
         }

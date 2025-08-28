@@ -59,7 +59,8 @@ namespace ContentStorageService.Repository
             {
                 BasicInfoId = newRequest.RequestId,
                 Status = status.Status,
-                RequestCode = requestCode
+                RequestCode = requestCode,
+                StutusCode = status.StutusCode
             };
         }
 

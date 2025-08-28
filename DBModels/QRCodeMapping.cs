@@ -33,5 +33,10 @@ namespace ContentStorageService.DBModels
         [Column("json_data")]
         public string JsonData { get; set; }
 
+
+        [Column("item_reference_ids")]
+        public List<int>? ItemReferenceIDs { get; set; }
+
+
     }
 }

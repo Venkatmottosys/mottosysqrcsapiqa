@@ -20,8 +20,13 @@ namespace ContentStorageService.Service
 
         public Task<List<LabelMetaDataResponseBO>> GetLabelMetaDataByLabelIdAsync(int labelId , bool isFromView);
 
-        public Task<LabelDetailsByCodeResponseBO?> GetLabelDetailsByLabelCode(string labelCode);
+        public Task<LabelDetailsByCodeResponseBO?> GetLabelDetailsByLabelCode(string labelCode, int? generationRequestID);
 
         public Task<List<LabelMetaDataResponseBO>> GetLabelMetaDataByLabelCode(string labelCode);
+        public Task<ResponseBo> ManageEffectiveDate(ManageEffectiveDateBO input);
+
+        public Task<ResponseBo> UpdateRequestStatus(UpdateRequestStatusBO obj);
+
+        public Task<LabelBasicDetailsResponseBO> GetLabelBasicDetailsByLabelID(int labelId);
     }
 }

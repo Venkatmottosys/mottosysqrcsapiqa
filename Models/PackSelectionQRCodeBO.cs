@@ -36,5 +36,9 @@ namespace ContentStorageService.Models
         /// Activity related to the pack selection
         /// </summary>
         public string? Activity { get; set; }
+
+        public List<int>? ItemReferenceIDs {  get; set; }
+
+        
     }
 }

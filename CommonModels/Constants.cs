@@ -47,4 +47,16 @@ namespace ContentStorageService.CommonModels
 
         public const string INDENT_RETURN = "INDENT_RETURN";
     }
+
+    public class StatusCodeConstants
+    {
+        public const string Active = "ACT";
+
+        public const string Reject = "REJ";
+    }
+
+    public class StatusNamesConstants
+    {
+        public const string Active = "Active";
+    }
 }

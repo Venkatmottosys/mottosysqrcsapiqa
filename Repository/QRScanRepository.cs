@@ -57,7 +57,7 @@ namespace ContentStorageService.Repository
                 _logger.LogInformation("Processing label scan for RequestReferenceID: {RequestReferenceID}, ItemReferenceID: {ItemReferenceID}",
                     request.RequestReferenceID, request.ItemReferenceID);
 
-                if(request.AppCode == ApplicationCodeConstants.MMIC)
+                if(request.AppCode == ApplicationCodeConstants.MMIC || request.AppCode == "PPCS")
                 {
                     var result = await HttpMethods.PostApiConnectionData<MMICResponseBo>(MmicApiUrls.QRCodeScanHandler, request, AppSettingKeys.MMICApiUrl, token);
 

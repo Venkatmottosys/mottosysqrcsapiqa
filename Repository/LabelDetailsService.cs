@@ -28,6 +28,34 @@ namespace ContentStorageService.Repository
 
         }
 
+        public async Task<ResponseBo> ManageEffectiveDate(ManageEffectiveDateBO input)
+        {
+            var response = new ResponseBo();
+            try
+            {
+                var labelDetail = await _context.LabelDetails.FirstOrDefaultAsync(x => x.Id == input.RequestID);
+                if (labelDetail != null)
+                {
+                    labelDetail.EffectiveDate = input.EffectiveDate;
+                    _context.LabelDetails.Update(labelDetail);
+                    await _context.SaveChangesAsync();
+                    response.ResultFlag = ReturnCodesConstants.Success;
+                    response.ResultType = "Success";
+                }
+                else
+                {
+                    response.ResultFlag = ReturnCodesConstants.Error;
+                    response.ResultType = "LabelDetails not found";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.ResultFlag = ReturnCodesConstants.Error;
+                response.ResultType = ex.Message;
+            }
+            return response;
+        }
+
         public async Task<ResponseBo> SaveLabelDetailsAsync(LabelDetailsRequest request)
         {
             try
@@ -114,6 +142,10 @@ namespace ContentStorageService.Repository
                     BasicInfoID = requestBasicInfo.BasicInfoId,
                     PlantID = plantID.PlantActualID,
                     Status = requestBasicInfo.Status,
+                    VersionNumber = request.VersionNumber,
+                    FormatNumber = request.FormatNumber,
+                    EffectiveDate = request.EffectiveDate,
+                    StatusCode = requestBasicInfo.StutusCode
                 };
 
                 _context.LabelDetails.Add(labelDetails);
@@ -199,6 +231,9 @@ namespace ContentStorageService.Repository
                 existingLabelDetails.UpdatedAt = DateTime.UtcNow;
                 existingLabelDetails.SpecimenFileID = request.specimenFileID;
                 existingLabelDetails.SpecimenFileRemarks = request.specimenFileRemarks;
+                existingLabelDetails.VersionNumber = request.VersionNumber;
+                existingLabelDetails.FormatNumber = request.FormatNumber;
+                existingLabelDetails.EffectiveDate = request.EffectiveDate;
 
                 await _context.SaveChangesAsync();
 
@@ -245,7 +280,7 @@ namespace ContentStorageService.Repository
 
                 return await _context.LabelDetails
                     .Include(ld => ld.LabelTypeEntity)
-                    .Where(ld => ld.LabelTypeId == labelTypeId && ld.IsActive)
+                    .Where(ld => ld.LabelTypeId == labelTypeId && ld.IsActive && ld.StatusCode == "ACT")
                     .OrderBy(ld => ld.Title)
                     .ToListAsync();
             }
@@ -369,7 +404,10 @@ namespace ContentStorageService.Repository
                         IsActive = ld.IsActive,
                         SpecimenFilePath = ld.SpecimenFilePath,
                         SpecimenFileID = ld.SpecimenFileID,
-                        SpecimenFileRemarks = ld.SpecimenFileRemarks
+                        SpecimenFileRemarks = ld.SpecimenFileRemarks,
+                        Status = ld.Status,
+                        StatusCode = ld.StatusCode,
+                        EffectiveDate = ld.EffectiveDate,
                     })
                     .ToListAsync();
 
@@ -474,7 +512,7 @@ namespace ContentStorageService.Repository
         }
 
 
-        public async Task<List<LabelMetaDataResponseBO>> GetLabelMetaDataByLabelIdAsync(int labelId , bool isFromView)
+        public async Task<List<LabelMetaDataResponseBO>> GetLabelMetaDataByLabelIdAsync(int labelId, bool isFromView)
         {
             var result = new List<LabelMetaDataResponseBO>();
 
@@ -501,7 +539,7 @@ namespace ContentStorageService.Repository
                 .ThenBy(lm => lm.Xcoordinate)
                 .ToListAsync();
 
-            string labelSize = await _context.CategoryItems.Where(x => x.CatItemID == labelDetails.LabelTypeId).Select(x=>x.CatItem).FirstOrDefaultAsync();
+            string labelSize = await _context.CategoryItems.Where(x => x.CatItemID == labelDetails.LabelTypeId).Select(x => x.CatItem).FirstOrDefaultAsync();
 
             foreach (var meta in metaDataList)
             {
@@ -536,7 +574,7 @@ namespace ContentStorageService.Repository
                                 Item = meta.StaticValue
                             };
                         }
-                        else 
+                        else
                         {
                             response.DataItem = new BaseDropdownBO
                             {
@@ -572,7 +610,7 @@ namespace ContentStorageService.Repository
             return result;
         }
 
-        public async Task<LabelDetailsByCodeResponseBO?> GetLabelDetailsByLabelCode(string labelCode)
+        public async Task<LabelDetailsByCodeResponseBO?> GetLabelDetailsByLabelCode(string labelCode, int? generationRequestID)
         {
             try
             {
@@ -594,16 +632,28 @@ namespace ContentStorageService.Repository
                     return new LabelDetailsByCodeResponseBO();
                 }
 
+                var assignment = await _context.LabelAssignmentHistories.Where(x => x.LabelTitleId == labelDetails.Id && x.State == "ACTIVE").FirstOrDefaultAsync();
+
+                if(assignment == null)
+                {
+                    return new LabelDetailsByCodeResponseBO();
+                }
+
                 var response = new LabelDetailsByCodeResponseBO
                 {
                     LabelType = labelDetails.LabelType ?? string.Empty,
                     LabelNameCode = $"{labelDetails.Title}/{labelDetails.LabelCode}",
-                    ApplicationFunction = labelDetails.RequestCode ?? string.Empty, // Using RequestCode as ApplicationFunction
+                    ApplicationFunction = $"{assignment.Application}/{assignment.ModuleName}", // Using RequestCode as ApplicationFunction
                     LabelReferenceNo = labelDetails.RequestCode ?? string.Empty,
                     CreatedBy = "System", // You can enhance this to get actual user from audit fields
                     CreatedOn = labelDetails.CreatedAt,
                     LabelID = labelDetails.Id
                 };
+
+                if(generationRequestID != null)
+                {
+                    response.GenerationRequestCode = await _context.LabelGenerationRequests.Where(x => x.GenerationRequestId == generationRequestID).Select(x => x.RequestCode).FirstOrDefaultAsync();
+                }
 
                 _logger.LogInformation("Successfully retrieved label details for LabelCode: {LabelCode}", labelCode);
                 return response;
@@ -640,7 +690,7 @@ namespace ContentStorageService.Repository
                 // Call the existing GetLabelMetaDataByLabelIdAsync method with the found primary key
                 var metaDataResponse = await GetLabelMetaDataByLabelIdAsync(labelDetails.Id, true);
 
-                _logger.LogInformation("Successfully retrieved {Count} metadata records for LabelCode: {LabelCode}", 
+                _logger.LogInformation("Successfully retrieved {Count} metadata records for LabelCode: {LabelCode}",
                     metaDataResponse.Count, labelCode);
 
                 return metaDataResponse;
@@ -651,5 +701,79 @@ namespace ContentStorageService.Repository
                 return new List<LabelMetaDataResponseBO>();
             }
         }
+
+        public async Task<ResponseBo> UpdateRequestStatus(UpdateRequestStatusBO obj)
+        {
+            var response = new ResponseBo();
+            try
+            {
+                var labelDetail = await _context.LabelDetails.FirstOrDefaultAsync(x => x.Id == obj.RequestId);
+                if (labelDetail != null)
+                {
+                    labelDetail.Status = obj.Status;
+                    labelDetail.StatusCode = obj.StatusCode;
+                    _context.LabelDetails.Update(labelDetail);
+                    await _context.SaveChangesAsync();
+                    response.ResultFlag = ReturnCodesConstants.Success;
+                    response.ResultType = "Success";
+                }
+                else
+                {
+                    response.ResultFlag = ReturnCodesConstants.Error;
+                    response.ResultType = "LabelDetails not found";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.ResultFlag = ReturnCodesConstants.Error;
+                response.ResultType = ex.Message;
+            }
+            return response;
+
+        }
+
+        public async Task<LabelBasicDetailsResponseBO> GetLabelBasicDetailsByLabelID(int labelId)
+        {
+            var response = new LabelBasicDetailsResponseBO();
+
+            try
+            {
+                // Get label details from LabelDetails table
+                var labelDetail = await _context.LabelDetails
+                    .FirstOrDefaultAsync(x => x.Id == labelId);
+
+                if (labelDetail == null)
+                {
+                    response.Size = new BaseDropdownBO();
+                    response.LabelCode = "Label not found";
+                    return response;
+                }
+
+                // Get size information from CategoryItems using LabelSizeId as CatItemID
+                var sizeInfo = await _context.CategoryItems
+                    .FirstOrDefaultAsync(x => x.CatItemID == labelDetail.Size);
+
+                // Create BaseDropdownBO for Size
+                response.Size = new BaseDropdownBO
+                {
+                    Item = sizeInfo.CatItem,
+                    ItemCode = sizeInfo.CatItemCode,
+                    ItemID = labelDetail.Size,
+                };
+
+                response.LabelCode = labelDetail.LabelCode ?? "";
+            }
+            catch (Exception ex)
+            {
+                response.Size = new BaseDropdownBO();
+                
+                response.LabelCode = "Error retrieving label code";
+                // You might want to log the exception here
+                _logger.LogError(ex, "Error in GetLabelBasicDetailsByLabelID for labelId: {LabelId}", labelId);
+            }
+
+            return response;
+        }
+
     }
 }

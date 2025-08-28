@@ -11,6 +11,7 @@ namespace ContentStorageService.Models
 
         public string RequestCode {  get; set; }
 
+        public int? LebelGenerationRequestID {  get; set; }
         public List<int> ItemReferenceIDs {  get; set; }
     }
 }
